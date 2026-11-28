@@ -245,6 +245,67 @@ Tab. 5 as reproduced in dena (2023), *Leitfaden Energetische Gebäudebilanzierun
   (`js/holidays.js`), about 188 school days a year; the profile's 200 is not enforced.
 - **`n_vent` = V_A·(1 − C_RLT)/3 m = 2.5 1/h.**
 
+### hotel, hospital, restaurant (profiles 11, 10, 13) — partly verified, added 2026-11-28
+These three refine the usage classes `office` (hotel, hospital) and `retail` (restaurant): the envelope proxy and the
+window share stay those of the class, the usage data change. Before, hotels and hospitals ran on the office profile and
+restaurants on the retail profile.
+
+Where they apply (`js/geometry.js` `classifyUsage`, `cadastreUsage`):
+- hotel: `building=hotel`; `tourism=hotel|hostel|guest_house|motel` on an outline whose building value is generic
+  (`yes`, `commercial`, `retail`, `public`, `civic`, `office`); cadastral functions 2071, 2072.
+- hospital: `building=hospital`; `amenity=hospital`, `healthcare=hospital`, `amenity=nursing_home` or
+  `social_facility=nursing_home` on a generic outline; cadastral functions 3051, 3052.
+- restaurant: `building=restaurant`; `amenity=restaurant|cafe|fast_food|pub|bar|biergarten|food_court` on a generic
+  outline of at most two storeys (on taller ones the tag marks the ground floor of a mixed building); cadastral
+  function 2081 up to two storeys.
+A tag on `building=apartments` and the like is not used: it marks one unit of a mixed building.
+
+DIN V 18599-10:2018-09 is paywalled and the two guides above print only a selection of profiles. Sources read on
+2026-11-28 (copies in `~/EnergyMapData/ref/din18599`):
+- **DIBS**: IWU, Dynamic ISO Building Simulator, `profile_18599_10_data.csv` and `profiles_DIN18599_SIA2024.xlsx`
+  (github.com/IWUGERMANY/DIBS---Dynamic-ISO-Building-Simulator, commit a633986, MIT): set points, V_A, illuminance,
+  usage hours and equipment power of all DIN profiles.
+- **energie-m.de**, "Nutzungsprofile nach DIN V 18599" and its ventilation table: usage hours, V_A, V_A,Geb.
+- **DENA2023** p. 169 (hotel room 21:00–08:00), Tab. 5 (ward hot water).
+- **GEG Anlage 6 Nr. 8** (hotel hot water), read in BBSR2023 p. 15 and on gesetze-im-internet.de.
+- Begleitgutachten EnEV 2007, "Entwicklung eines vereinfachten Nachweisverfahrens für Nichtwohngebäude" (GEG-Portal):
+  hotel room 365 d/a.
+- ib-friedrich.de, "Betriebszeiten nach DIN V 18599-10": hotel room 4,015 h/a (11 h × 365 d), restaurant 4,200 h/a
+  (14 h × 300 d).
+
+| | hotel (11) | hospital (10) | restaurant (13) | status |
+|---|---|---|---|---|
+| set point heating / cooling | 21 / 24 °C | 22 / 24 °C | 21 / 24 °C | verified (DIBS) |
+| usage time | 21:00–08:00 | 00:00–24:00 | 10:00–24:00 | verified (DIBS, energie-m, DENA2023) |
+| days a year | 365 | 365 | 300 | hotel, restaurant verified; hospital assumed |
+| V_A / V_A,Geb, m³/(h·m²) | 3 / 2 | 5 / 2.5 | 18 / 2.5 | verified (DIBS, energie-m) |
+| equipment, W/m² ("mittel") | 4 | 4 | 2 | verified (DIBS) |
+| persons | 70 W per 15 m², 10 h | 70 W per 10 m², 24 h | 70 W per 2 m², 4 h | **estimated** (TEASER) |
+| `Q_int`, W/m² | 3.8 (24-h mean) | 8.0 (24-h mean) | 12.0 (over 14 h) | **estimated** |
+| `n_vent`, 1/h on 3 m | 0.46 | 1.67 | 2.3 | **estimated** from verified V_A |
+| hot water, kWh/(m²·a) | 65.6 | 44 | 0 | hotel: verified rate × occupancy 0.72; hospital estimated; restaurant not counted |
+
+- **Heating hours.** The model heats hotels and hospitals at the set point at all hours. For hotels this is an
+  assumption: the DIN usage time of the room is the night, the building's common areas are used by day.
+- **Persons.** The daily heat of persons in DIN Tab. 5 could not be read from an open source. Density and full-load
+  hours come from TEASER `UseConditions.json` (RWTH-EBC, commit e57ae15), which is built on DIN V 18599-10 and SIA 2024.
+  TEASER reproduces the DIN value of the office profile (30 Wh/(m²·d)) and not those of retail and classroom, so these
+  numbers are estimates.
+- **Outdoor air.** The relative absence C_RLT of the three profiles could not be read from an open source. Hotel: V_A
+  during the 11 usage hours as a 24-h mean. Hospital: V_A at all hours. Restaurant: V_A,Geb + (V_A − V_A,Geb) × mean
+  presence 4/14.
+- **Hot water.** Hotel: GEG Anlage 6 Nr. 8, 250 Wh per m² NGF and day, 365 days (91.25 kWh/(m²·a)), times a room
+  occupancy of 0.72 (250 to 275 room nights a year, BBSR-Online-Publikation 51/2023, section 6.3.6). The factor departs
+  from the legal rate; it was set on 2026-11-28 after the full rate gave a median final energy of 225 kWh/(m²·a)
+  against a comparison value of 95 to 105. Hospital: 400 Wh per m² of ward area
+  and day (DENA2023 Tab. 5) × an assumed ward share of 0.3 of the floor area. Restaurant: no area value for the 2018
+  edition in an open source; `dhwAlt` records what the 2007 value would give.
+- **Against measured consumption** (federal comparison values for heating and hot water, Bekanntmachung 2015 as in
+  DENA2023 Tab. 48: hotel 95–105, restaurant 205, hospital 200 kWh/(m²·a)): see `qa/profiles_20261128.md` for the
+  medians of the Munich buildings. The hospital profile is likely high and is kept as it is.
+- **Hospital as one zone.** A hospital mixes wards, treatment rooms, special care, corridors, laboratories and
+  offices. The ward profile for the whole building is an approximation.
+
 ### Ventilation of non-residential buildings with window ventilation (all profiles) — verified structure, 2026-11-16
 DIN V 18599-2 sets the window air change from the usage-related minimum outdoor air of DIN V 18599-10, presence-
 dependent (dena 2023, p. 32 and p. 134), and lets the infiltration count towards it: during use the windows add

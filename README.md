@@ -38,7 +38,7 @@ Singapore is the second city, and the first in a hot and humid climate. There th
 
 | City | Estimates | Buildings | Main open data | Checked against | Open |
 |---|---|---|---|---|---|
-| **Munich** (first city) | Heating demand, final energy, CO₂, peak load | 205,505 heated buildings | OpenStreetMap, Bavarian LoD2, Zensus 2022, ERA5 | Heizspiegel München 2018 bills; consumption certificates of public buildings | [map](https://chenxiachan.github.io/open-energy-map/) |
+| **Munich** (first city) | Heating demand, final energy, CO₂, peak load | 205,491 heated buildings | OpenStreetMap, Bavarian LoD2, Zensus 2022, ERA5 | Heizspiegel München 2018 bills; consumption certificates of public buildings | [map](https://chenxiachan.github.io/open-energy-map/) |
 | **Singapore** | Cooling demand (sensible and latent), electricity by end use, CO₂, peak cooling load | 120,595 buildings | OpenStreetMap, HDB, URA Master Plan 2019, BCA listings, GlobalBuildingAtlas, ERA5 | BCA measured energy use of commercial buildings; EMA household electricity | [map](https://chenxiachan.github.io/open-energy-map/?city=sg) |
 
 ## Features
@@ -53,7 +53,7 @@ Singapore is the second city, and the first in a hot and humid climate. There th
 - **Heat and cooling balance.** Losses and gains by element, also on the 3D facades, with the sun at any hour of the year. Every result opens as a calculation chain down to the inputs and coefficients that produce it.
 - **Measured energy beside the model.** In Singapore, commercial buildings in the BCA listing show their published energy use next to the estimate.
 - **Bills and retrofit.** Bills narrow the ranges by Bayesian calibration: heating bills in Munich, electricity bills in Singapore for the building, one flat or the households of a block. Retrofit measures are compared on the same model: insulation, windows and heat pumps in Munich; efficient air conditioning, solar control glazing, shading, roof insulation, LED lighting and a 25 °C set point in Singapore.
-- **City layers.** In Munich, 205,505 heated buildings summed on the 100 m census grid (27,295 cells), including heat demand density for municipal heat planning; in Singapore, 120,595 buildings on 100 m cells of the national grid (SVY21), including cooling demand density for district cooling. No colour stands for a single address.
+- **City layers.** In Munich, 205,491 heated buildings summed on the 100 m census grid (27,287 cells), including heat demand density for municipal heat planning; in Singapore, 120,595 buildings on 100 m cells of the national grid (SVY21), including cooling demand density for district cooling. No colour stands for a single address.
 - **3D street view.** A walk through the streets around the selected building, with street-level photos; in Munich with LoD2 buildings, terrain and single trees.
 - **Export (Munich).** EnergyPlus (IDF, EPW) and [CityGML Energy ADE 3.0](https://github.com/tudelft3d/Energy_ADE), with the range and source tier of every input.
 - **For AI agents.** An MCP server returns the same model as JSON, so an agent can quote building energy it can trace (below).

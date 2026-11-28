@@ -330,7 +330,7 @@ export async function buildingEnergy(where = {}, assume = {}, opts = {}) {
       osm_id: m.id, name: tags.name || null,
       address: (tags['addr:street'] && label(tags['addr:street'], tags['addr:housenumber'], tags['addr:postcode'])) || match?.address || null,
       lat: rd(m.center.lat, 6), lon: rd(m.center.lon, 6), map_url: mapUrl(m.id, m.center.lat, m.center.lon), osm_url: `https://www.openstreetmap.org/${m.id.startsWith('w') ? 'way' : 'relation'}/${m.id.slice(1)}`,
-      usage: m.usage, usage_label: Arch.TYPE_CN[m.usage], usage_source: m.usageSrc || null, possibly_unheated: !m.heated || undefined,
+      usage: m.usage, usage_label: Arch.usageLabel(m), usage_source: m.usageSrc || null, usage_profile: prof.key, usage_profile_din: prof.dinProfile || null, possibly_unheated: !m.heated || undefined,
       storeys: m.floors, height_m: rd(m.height, 1), storey_height_m: rd(m.floorHeight, 2), roof: m.roof?.shape || null, attic: m.roof?.attic || null,
       geometry_sources: { height: m.geomSrc?.height || null, storeys: m.geomSrc?.floors || null, roof: m.geomSrc?.roof || null, tier: { height: GSRC(m.geomSrc?.height), storeys: GSRC(m.geomSrc?.floors) } },
       lod2_id: m.lod2?.lod2 || null,
@@ -344,7 +344,7 @@ export async function buildingEnergy(where = {}, assume = {}, opts = {}) {
       },
     },
     results: {
-      weather: 'typical year built from hourly ERA5 data 2010–2025 (Open-Meteo)',
+      weather: 'typical year built from the 15 complete years 2010–2024 of hourly ERA5 data (Open-Meteo)',
       heating_demand: { what: 'useful energy for space heating under standard use', unit: 'kWh/(m²·a)', value: sig(res.annual.heatPerM2), ...band('heat'), annual_MWh: sig(res.annual.heat / 1000) },
       final_energy: { what: 'space heating and hot water, at the meter', unit: 'kWh/(m²·a)', value: sig(fe.perM2), ...band('fin'), annual_MWh: sig(fe.total / 1000), carrier: fe.carrierLabel, system: fe.systemLabel, energy_class: fe.cls || undefined },
       primary_energy: { unit: 'kWh/(m²·a)', value: sig(fe.primary / AN) },

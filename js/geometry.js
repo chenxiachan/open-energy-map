@@ -70,6 +70,9 @@ const CAD = {
   util: [tr('供能、处理或农业建筑', 'utility, disposal or farm building', 'Gebäude für Ver- und Entsorgung oder Landwirtschaft')],
   edu: [tr('教育、研究或社会设施', 'education, research or social building', 'Gebäude für Bildung, Forschung oder soziale Zwecke')],
   health: [tr('医疗建筑', 'health care building', 'Gebäude für Gesundheitswesen')],
+  hotel: [tr('酒店或旅舍（酒店客房剖面）', 'hotel or hostel (hotel room profile)', 'Hotel oder Herberge (Nutzungsprofil Hotelzimmer)')],
+  food: [tr('餐厅（餐厅剖面）', 'restaurant (restaurant profile)', 'Gaststätte (Nutzungsprofil Restaurant)')],
+  hospital: [tr('医院或护理院（病房剖面）', 'hospital or care home (ward profile)', 'Krankenhaus oder Pflegeanstalt (Nutzungsprofil Bettenzimmer)')],
   pub: [tr('公共建筑', 'public building', 'Gebäude für öffentliche Zwecke')],
   culture: [tr('文化、宗教或交通等公共建筑', 'cultural, religious, transport or similar building', 'Gebäude für Kultur, Religion, Verkehr o. Ä.')],
   structure: [tr('构筑物，不是建筑', 'a structure, not a building', 'ein Bauwerk, kein Gebäude')],
@@ -82,15 +85,23 @@ export function cadastreUsage(fn, resShare, floors) {
   if (c === 9998 || (c >= 1000 && c < 2000) || resShare >= 50) return null;
   if (c >= 2460 && c <= 2465) return out('other', false, 'garage');
   if (c >= 2500 && c < 2800) return out('other', false, 'util');
+  // 2071 hotel, motel, guest house, 2072 youth hostel: DIN V 18599-10 profile 11; 2081 restaurant in a building of up
+  // to two storeys: profile 13 (taller ones are mostly mixed use and stay with the business rule)
+  if (c === 2071 || c === 2072) return { ...out('office', true, 'hotel'), profile: 'hotel' };
+  if (c === 2081 && floors <= 2) return { ...out('retail', true, 'food'), profile: 'restaurant' };
   if (c >= 2000 && c < 3000) return out(floors >= 2 ? 'office' : 'other', true, 'biz');
   if (c === 3065) return { ...out('education', true, 'edu'), profile: 'classroom' };   // nursery: DIN V 18599-10 profile 8
   if ((c >= 3020 && c < 3030) || (c >= 3060 && c < 3070)) return out('education', true, 'edu');
+  if (c === 3051 || c === 3052) return { ...out('office', true, 'hospital'), profile: 'hospital' };   // hospital, care home: profile 10
   if (c >= 3050 && c < 3060) return out('office', true, 'health');
   if ((c >= 3030 && c < 3050) || (c >= 3080 && c < 3100) || c >= 3100) return out('other', true, 'culture');
   if (c >= 3000 && c < 3100) return out('office', true, 'pub');
   return null;
 }
 
+const GENERIC = new Set(['yes', 'commercial', 'retail', 'public', 'civic', 'office']);
+const LODGING = new Set(['hotel', 'hostel', 'guest_house', 'motel']);
+const FOOD = new Set(['restaurant', 'cafe', 'fast_food', 'pub', 'bar', 'biergarten', 'food_court']);
 export function classifyUsage(tags, footprint, floorsGuess) {
   const b = tags.building || 'yes';
   const use = tags['building:use'] || '';
@@ -98,6 +109,18 @@ export function classifyUsage(tags, footprint, floorsGuess) {
   // monuments, towers and chimneys that OSM also tags as buildings (kept by tools/build_osm_tiles.py from 2026-11-07 on)
   if (STRUCTURE_TAG.man_made.has(tags.man_made) && !(tags.man_made === 'tower' && footprint >= 150)) return { usage: 'other', heated: false, src: `man_made=${tags.man_made}` };
   if (STRUCTURE_TAG.historic.has(tags.historic)) return { usage: 'other', heated: false, src: `historic=${tags.historic}` };
+  // Lodging, care and food use (DIN V 18599-10 profiles 11, 10, 13), from the building value or from a tag on the
+  // outline. A tag on the outline counts only when the building value says nothing about dwellings (GENERIC): on
+  // building=apartments it marks one unit of a mixed building. Food use on a taller generic building is the ground
+  // floor of a mixed building as well, so it needs at most two storeys.
+  const generic = GENERIC.has(b) && use !== 'residential';
+  const lodging = b === 'hotel' ? 'building=hotel' : generic && LODGING.has(tags.tourism) ? `building=${b}, tourism=${tags.tourism}` : null;
+  const care = b === 'hospital' ? 'building=hospital' : generic && (tags.amenity === 'hospital' || tags.healthcare === 'hospital') ? `building=${b}, ${tags.amenity === 'hospital' ? 'amenity' : 'healthcare'}=hospital`
+    : generic && (tags.amenity === 'nursing_home' || tags.social_facility === 'nursing_home') ? `building=${b}, ${tags.amenity === 'nursing_home' ? 'amenity' : 'social_facility'}=nursing_home` : null;
+  const food = b === 'restaurant' ? 'building=restaurant' : generic && FOOD.has(tags.amenity) && floorsGuess <= 2 ? `building=${b}, amenity=${tags.amenity}` : null;
+  if (lodging) return { usage: 'office', profile: 'hotel', heated: true, src: tr(`${lodging}（酒店客房剖面，DIN V 18599-10 第 11 类）`, `${lodging} (hotel room profile, DIN V 18599-10 no. 11)`, `${lodging} (Nutzungsprofil Hotelzimmer, DIN V 18599-10 Nr. 11)`) };
+  if (care) return { usage: 'office', profile: 'hospital', heated: true, src: tr(`${care}（病房剖面，DIN V 18599-10 第 10 类）`, `${care} (ward profile, DIN V 18599-10 no. 10)`, `${care} (Nutzungsprofil Bettenzimmer, DIN V 18599-10 Nr. 10)`) };
+  if (food) return { usage: 'retail', profile: 'restaurant', heated: true, src: tr(`${food}（餐厅剖面，DIN V 18599-10 第 13 类）`, `${food} (restaurant profile, DIN V 18599-10 no. 13)`, `${food} (Nutzungsprofil Restaurant, DIN V 18599-10 Nr. 13)`) };
   if (['house', 'detached', 'bungalow', 'farm', 'cabin'].includes(b)) return { usage: 'sfh', heated: true, src: `building=${b}` };
   if (['semidetached_house', 'terrace'].includes(b)) return { usage: 'th', heated: true, src: `building=${b}` };
   if (['apartments', 'residential', 'dormitory'].includes(b) || use === 'residential') {
@@ -114,9 +137,8 @@ export function classifyUsage(tags, footprint, floorsGuess) {
   if (['retail', 'supermarket', 'shop'].includes(b) || tags.shop) return { usage: 'retail', heated: true, src: `building=${b}` };
   if (['industrial', 'warehouse', 'manufacture'].includes(b)) return { usage: 'other', heated: true, src: tr(`building=${b}（工业，按其他处理）`, `building=${b} (industrial, treated as other)`, `building=${b} (Industrie, als sonstige Nutzung behandelt)`) };
   if (['church', 'chapel', 'cathedral', 'mosque', 'synagogue', 'temple', 'religious'].includes(b)) return { usage: 'other', heated: true, src: `building=${b}` };
-  if (['hotel', 'hospital'].includes(b)) return { usage: 'office', heated: true, src: tr(`building=${b}（按办公类剖面近似）`, `building=${b} (approximated with the office profile)`, `building=${b} (mit dem Nutzungsprofil Bürogebäude angenähert)`) };
   if (['museum', 'fire_station', 'police', 'courthouse', 'library'].includes(b)) return { usage: 'office', heated: true, src: `building=${b}` };
-  if (['restaurant', 'kiosk_heated', 'mall', 'department_store'].includes(b)) return { usage: 'retail', heated: true, src: `building=${b}` };
+  if (['kiosk_heated', 'mall', 'department_store'].includes(b)) return { usage: 'retail', heated: true, src: `building=${b}` };
   // any other specific value is not a dwelling (stadium, train_station, sports_centre, hangar, …; checked against
   // Zensus 2022 living area, tools/zensus_check.mjs: such values ran into the size rule and became apartment blocks)
   if (b !== 'yes') return { usage: 'other', heated: true, src: tr(`building=${b}（非住宅，按其他处理）`, `building=${b} (not residential, treated as other)`, `building=${b} (kein Wohngebäude, als sonstige Nutzung behandelt)`) };

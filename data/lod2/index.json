@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-07T00:55:55.792Z",
+ "generated": "2026-11-28T19:20:54.738Z",
  "tool": "node tools/lod2_extract.mjs + node tools/lod2_match.mjs",
  "source": "3D-Gebäudemodelle LoD2, Bayerische Vermessungsverwaltung (geodaten.bayern.de), 109 tiles of Munich (AGS 09162000), metalink of 2026-11-03",
  "license": "CC BY 4.0, © Bayerische Vermessungsverwaltung",
@@ -21,13 +21,13 @@
   "residential share of the LoD2 ground area, % (function 31001_1xxx)"
  ],
  "counts": {
-  "osm": 281118,
-  "A": 203007,
+  "osm": 281431,
+  "A": 203268,
   "B": 9522,
-  "none": 68589,
-  "partial": 2852,
-  "used": 209677
+  "none": 68641,
+  "partial": 2849,
+  "used": 209941
  },
- "lod2Used": 277787,
+ "lod2Used": 278006,
  "lod2Total": 372911
 }

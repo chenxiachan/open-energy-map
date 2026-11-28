@@ -197,7 +197,9 @@ export function systemPrior(heat, cls) {
 }
 
 const USAGE_PROFILE = { sfh: 'residential', th: 'residential', mfh: 'residential', ab: 'residential', office: 'office', education: 'education', retail: 'retail', other: 'office' };
-const PROFILE_OF = { classroom: 'education' };   // profiles a model may name, and the usage profile they refine
+// profiles a model may name, and the usage profile they refine. hotel, hospital and restaurant keep the usage class
+// (envelope proxy, window share) of office and retail and replace only the usage data (DIN V 18599-10 profiles 11, 10, 13)
+const PROFILE_OF = { classroom: 'education', hotel: 'office', hospital: 'office', restaurant: 'retail' };
 
 // The usage profile of a model (or of a usage string). A model may name a profile of its own (model.profile, e.g.
 // 'classroom' for schools and nurseries, geometry.js classifyUsage) within its usage.
@@ -209,6 +211,14 @@ export function profileFor(u) {
   const hours = pr.hoursPerDay ?? 24;
   const start = pr.start ?? (hours >= 24 ? 0 : usage === 'retail' ? 8 : 7);
   return { ...pr, start, end: hours >= 24 ? 24 : start + hours, daysPerWeek: pr.daysPerWeek ?? 7, key };
+}
+
+// Name of the use shown for a model: the profile's own name where the profile stands for another kind of building
+// than its usage class (a hotel runs in the class 'office'), else the name of the class.
+const OWN_NAME = new Set(['hotel', 'hospital', 'restaurant']);
+export function usageLabel(m) {
+  const pr = profileFor(m);
+  return OWN_NAME.has(pr.key) ? pr.label : TYPE_CN[m.usage];
 }
 
 function defaultWWR(usage, cls) {
@@ -234,7 +244,7 @@ export function assign(model, ageInfo, state) {
   const P = {};
   const set = (k, value, source, note) => { P[k] = { value, unit: PARAM_META[k]?.unit || '', source, note: note || '' }; };
   const clsLabel = A.ageClasses.find((c) => c.id === cls).label;
-  const envSrc = L(`${TYPE_CN[model.usage]}${env.proxy ? '（用多户住宅构件值近似）' : ''}，${clsLabel}`, `${TYPE_CN[model.usage]}${env.proxy ? ' (approximated with multi-family house elements)' : ''}, ${clsLabel}`, `${TYPE_CN[model.usage]}${env.proxy ? ' (mit Bauteilwerten des Mehrfamilienhauses angenähert)' : ''}, ${clsLabel}`);
+  const envSrc = L(`${usageLabel(model)}${env.proxy ? '（用多户住宅构件值近似）' : ''}，${clsLabel}`, `${usageLabel(model)}${env.proxy ? ' (approximated with multi-family house elements)' : ''}, ${clsLabel}`, `${usageLabel(model)}${env.proxy ? ' (mit Bauteilwerten des Mehrfamilienhauses angenähert)' : ''}, ${clsLabel}`);
   const comp = [['windows', 'U_window'], ['wall', 'U_wall'], ['roof', 'U_roof'], ['floor', 'U_floor']];
   // Unknown retrofit state: the point value is the expected value p · U_retrofitted + (1 − p) · U_original, so the
   // point sits where the prior does instead of flipping at p = 50 %.
