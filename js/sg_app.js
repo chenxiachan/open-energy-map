@@ -25,6 +25,9 @@ import { fillPhotos, photoLink } from './photos.js';
 import { openWalk, closeWalk, walkSelect } from './walk.js';
 import * as CS from './calib_sg.js';
 import * as RT from './retrofit_sg.js';
+import * as SA from './solaraccess.js';
+import { renderSolar, solarColoring, nbFeature, syncMark, SOLAR_DEFAULTS, SOLAR_MODES as SA_MODES } from './solarview.js';
+import { makeFrame } from './geo.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
@@ -47,7 +50,8 @@ const SODL = 'https://data.gov.sg/open-data-licence';
 const N_DRAWS = 300;
 
 const S = { A: null, bcaRows: null, cals: null, hol: null, weather: null, weatherKey: 'tmy', weatherIndex: null, rec: null, nbRecs: null, b: null, sim: null, sum: null, prior: null,
-  state: { user: {} }, viewer: null, dark: false, mapApi: null, gef: null, calib: null, truth: null, retro: null, rev: 0 };
+  state: { user: {} }, viewer: null, dark: false, mapApi: null, gef: null, calib: null, truth: null, retro: null, rev: 0,
+  sa: null, saShading: null, saFid: 'all', solarMode: 'irr', saParams: null };   // js/solaraccess.js of the building, the facade shown, the 3D colouring
 
 // ---------- theme and language ----------
 function initTheme() {
@@ -61,6 +65,7 @@ function initTheme() {
     S.mapApi?.setDark(S.dark);
     S.viewer?.setTheme({ dark: S.dark });
     if (S.cityGrid) renderCityLegend();
+    if (S.b) { applyColoring(); renderSolarCard(); }
   });
 }
 const TIERS = ['observed', 'published_table', 'calibrated', 'billcal', 'assumed', 'estimate', 'user'];
@@ -332,6 +337,7 @@ async function select(rec, opts = {}) {
     S.rec = rec;
     S.state = { user: {} };
     S.calib = null; S.truth = null; S.retro = null; tabDot();
+    S.saFid = 'all';
     S.nbRecs = await neighbours(rec, 150);
     if (rec.x?.bca != null) await bcaRows();
     const d = $('#detail'); if (d) d.scrollTop = 0;
@@ -349,6 +355,11 @@ async function rebuild(opts = {}) {
   S.b = b;
   S.sim = MS.simulate(b.m, S.weather, S.cals, { hourly: true, detail: true, shading: !opts.geometry && S.sim?.m === b.m.id ? S.sim.shading : null });
   S.sim.m = b.m.id;
+  // sun, shading and reflection around the building (js/solaraccess.js): only when the shading is new
+  if (S.saShading !== S.sim.shading || S.saWeather !== S.weather) {
+    try { S.sa = SA.solarAccess(b.m, S.weather, saOpts(S.sim.shading)); } catch (e) { console.error(e); S.sa = null; }
+    S.saShading = S.sim.shading; S.saWeather = S.weather;
+  }
   S.sum = MS.summarize(b.m, S.sim.ctx, S.sim.p, S.sim.res, S.gef.value);
   // a bill calibration written back: the ranges come from its posterior particles (with the user's inputs on top)
   S.prior = S.state.bill ? MS.particleMC(b, S.sim, S.gef.value, S.state.bill.particles, S.state.user) : MS.priorMC(b, S.sim, S.gef.value, N_DRAWS, [42, 43], S.state);
@@ -357,7 +368,8 @@ async function rebuild(opts = {}) {
 }
 
 function showNotModelled(rec, cls) {
-  S.b = null;
+  S.b = null; S.sa = null; S.saShading = null;
+  S.mapApi.setSolar?.(null);
   $('#content').hidden = true; $('#empty').hidden = false;
   $('#structnote')?.remove();
   const osmUrl = `https://www.openstreetmap.org/${rec.id.startsWith('w') ? 'way' : 'relation'}/${rec.id.slice(1)}`;
@@ -467,19 +479,64 @@ function pickFacade(fid) {
   if (!f) return;
   S.viewer?.highlight(fid);
   const irr = S.sim.irr.facade[i].reduce((a, v) => a + v, 0) / 1000;
-  $('#pickinfo').innerHTML = L(`<b>${DIR[f.orient]}向立面 ${f.id}</b> · 长 ${fmt(f.length, 1)} m · 外露 ${fmt(f.exposedArea)} m²，窗 ${fmt(f.windowArea)} m² · 年辐照 ${fmt(irr)} kWh/m²，天空可视比 ${fmt(S.sim.shading.svf[i] * 100)}%`,
-    `<b>${DIR[f.orient]} facade ${f.id}</b> · length ${fmt(f.length, 1)} m · exposed ${fmt(f.exposedArea)} m², windows ${fmt(f.windowArea)} m² · annual irradiation ${fmt(irr)} kWh/m², sky view factor ${fmt(S.sim.shading.svf[i] * 100)}%`,
-    `<b>${DIR[f.orient]}-Fassade ${f.id}</b> · Länge ${fmt(f.length, 1)} m · freiliegend ${fmt(f.exposedArea)} m², Fenster ${fmt(f.windowArea)} m² · Jahreseinstrahlung ${fmt(irr)} kWh/m², Himmelssichtfaktor ${fmt(S.sim.shading.svf[i] * 100)}%`);
+  const F = S.sa?.facades.find((x) => x.id === fid);
+  const one = F ? L(`，一次反射后 ${fmt(F.H.oneBounce)}，光伏有效 ${fmt(F.H.pv)}`, `, with one bounce ${fmt(F.H.oneBounce)}, effective for PV ${fmt(F.H.pv)}`, `, mit einer Reflexion ${fmt(F.H.oneBounce)}, wirksam für PV ${fmt(F.H.pv)}`) : '';
+  $('#pickinfo').innerHTML = L(`<b>${DIR[f.orient]}向立面 ${f.id}</b> · 长 ${fmt(f.length, 1)} m · 外露 ${fmt(f.exposedArea)} m²，窗 ${fmt(f.windowArea)} m² · 年辐照 ${fmt(irr)} kWh/m²${one}，天空可视比 ${fmt(S.sim.shading.svf[i] * 100)}%`,
+    `<b>${DIR[f.orient]} facade ${f.id}</b> · length ${fmt(f.length, 1)} m · exposed ${fmt(f.exposedArea)} m², windows ${fmt(f.windowArea)} m² · annual irradiation ${fmt(irr)} kWh/m²${one}, sky view factor ${fmt(S.sim.shading.svf[i] * 100)}%`,
+    `<b>${DIR[f.orient]}-Fassade ${f.id}</b> · Länge ${fmt(f.length, 1)} m · freiliegend ${fmt(f.exposedArea)} m², Fenster ${fmt(f.windowArea)} m² · Jahreseinstrahlung ${fmt(irr)} kWh/m²${one}, Himmelssichtfaktor ${fmt(S.sim.shading.svf[i] * 100)}%`);
+  if (F && S.saFid !== fid) { S.saFid = fid; renderSolarCard(); }
 }
+// 3D colouring: the energy model's annual irradiation, or js/solaraccess.js (one bounce, effective for PV, what shading
+// keeps with the neighbours by what they block, reflected light with the neighbours by what they reflect). The neighbours
+// are tinted in the 3D view (those drawn, within 45 m) and on the map (all within 150 m).
+const SOLAR_MODES = () => [['irr', L('年辐照（能耗模型）', 'Irradiation (energy model)', 'Einstrahlung (Energiemodell)')], ...SA_MODES()];
 function applyColoring() {
   if (!S.viewer) return;
-  const m = S.b.m, vals = {};
+  const m = S.b.m, lg = $('#legend');
+  syncMark($('#ov-solar'), S.solarMode);
+  if (S.sa && S.solarMode !== 'irr') {   // js/solarview.js solarColoring: facades, neighbours in 3D and on the map
+    const F2 = makeFrame(m.center.lat, m.center.lon), c = solarColoring(S.sa, m, S.solarMode, { dark: S.dark, toLonLat: F2.toLonLat });
+    S.viewer.setColoring(c.col);
+    S.mapApi.setSolar?.(c.features);
+    lg.title = c.title; lg.innerHTML = c.legend;
+    return;
+  }
+  const vals = {};
   m.facades.forEach((f, i) => { if (f.exposedArea > 0.5) vals[f.id] = S.sim.irr.facade[i].reduce((s, v) => s + v, 0) / 1000; });
   const hi = Math.max(1, ...Object.values(vals)), pal = SEQ.slice().reverse();
   S.viewer.setColoring({ values: vals, colorFn: (v) => interp(pal, v / hi) });
-  const lg = $('#legend');
+  S.mapApi.setSolar?.(null);
   lg.title = L('立面年太阳辐照（含周边遮挡）', 'Annual solar irradiation on the facades (with shading by the surroundings)', 'Jährliche solare Einstrahlung auf die Fassaden (mit Verschattung durch die Umgebung)');
   lg.innerHTML = `<span>0</span><span class="bar" style="background:linear-gradient(90deg,${pal.join(',')})"></span><span>${fmt(hi)} kWh/(m²·a)</span>`;
+}
+// the card's own inputs (reflectances, a_r): kept while the page is open, for every building
+const saOpts = (shading) => { const P = (S.saParams ||= { ...SOLAR_DEFAULTS }); return { shading, rho: { g: P.rhoG, w: P.rhoW, r: P.rhoR }, ar: P.ar }; };
+function setSolarParam(k, v) {
+  S.saParams = k === 'reset' ? { ...SOLAR_DEFAULTS } : { ...(S.saParams || SOLAR_DEFAULTS), [k]: v };
+  try { S.sa = SA.solarAccess(S.b.m, S.weather, saOpts(S.sim.shading)); } catch (e) { console.error(e); }
+  applyColoring(); renderSolarCard();
+}
+function nbLabel(id) {
+  const r = S.nbRecs?.find((x) => x.id === id), t = r?.tags || {};
+  return t.name || (r?.x?.hdb ? `Blk ${r.x.hdb.blk}` : null) || (t['addr:housenumber'] && t['addr:street'] ? `${t['addr:housenumber']} ${t['addr:street']}` : null) || `OSM ${id}`;
+}
+function renderSolarCard() {
+  const box = $('#ov-solar');
+  if (!box) return;
+  box.hidden = !S.sa;
+  if (!S.sa) return;
+  const F2 = makeFrame(S.b.m.center.lat, S.b.m.center.lon);
+  S.mapApi.setSolarHighlight?.(null);
+  renderSolar(box, { sa: S.sa, model: S.b.m, fid: S.saFid, dark: S.dark, tz: CITY.tz, dir: DIR, nbLabel,
+    mark: S.solarMode === 'block' || S.solarMode === 'refl' ? S.solarMode : null,
+    params: S.saParams || SOLAR_DEFAULTS, weather: S.weather, weatherText: (S.weatherKey === 'tmy' ? L('新加坡典型气象年：Open-Meteo 的 ERA5 / ERA5-Land 逐时数据（CC BY 4.0），新加坡中部格点，按 2010–2025 年逐月挑选。', 'Singapore typical year: hourly ERA5 / ERA5-Land data from Open-Meteo (CC BY 4.0), grid point in central Singapore, one month picked per calendar month from 2010–2025.', 'Typisches Jahr Singapur: stündliche ERA5- / ERA5-Land-Daten von Open-Meteo (CC BY 4.0), Gitterpunkt in Zentral-Singapur, je Kalendermonat ein Monat aus 2010–2025.') : L(`${S.weatherKey} 年的实际气象：Open-Meteo 的 ERA5 / ERA5-Land 逐时数据，新加坡中部格点。`, `Actual weather of ${S.weatherKey}: hourly ERA5 / ERA5-Land data from Open-Meteo, grid point in central Singapore.`, `Tatsächliches Wetter ${S.weatherKey}: stündliche ERA5- / ERA5-Land-Daten von Open-Meteo, Gitterpunkt in Zentral-Singapur.`)) + L('GHI 取 ERA5；DHI 和 DNI 用 Erbs 等（1982）的散射比例从 GHI 拆出（ERA5 自己拆出的 DNI 约为卫星数据的 1.5 倍）；拆分后三项按月乘 0.904–0.954，对齐 Solargis 的长期 GHI 1,648 kWh/m²·a。可在参数页换气象年份。', 'GHI from ERA5; DHI and DNI split from GHI with the diffuse fraction of Erbs et al. (1982) (ERA5\'s own split gives about 1.5 times the satellite DNI); after the split all three scaled by monthly factors 0.904–0.954 to the Solargis long-term GHI of 1,648 kWh/m²·a. The weather year can be changed on the Inputs tab.', 'GHI aus ERA5; DHI und DNI mit dem Diffusanteil nach Erbs et al. (1982) aus GHI getrennt (die eigene ERA5-Aufteilung ergibt etwa das 1,5-Fache der Satelliten-DNI); danach alle drei mit Monatsfaktoren 0,904–0,954 auf die langjährige Solargis-GHI von 1.648 kWh/m²·a skaliert. Das Wetterjahr ist auf der Eingabeseite wählbar.'), nbSource: L('邻楼轮廓来自 OSM，150 m 内。高度和能耗模型相同（js/archetype_sg.js neighbourHeight）：组屋按 HDB 层数，首层 3.6 m、其余每层 2.8 m；否则取 OSM 的 height，或 building:levels × 3.2 m，或 GBA（Global Building Atlas）的高度；都没有时按 OSM 默认规则。', 'Neighbour outlines from OSM, within 150 m. Heights as in the energy model (js/archetype_sg.js neighbourHeight): HDB blocks by their HDB storeys, 3.6 m for the first and 2.8 m for each further storey; otherwise OSM height, or building:levels × 3.2 m, or the GBA (Global Building Atlas) height; failing all, the OSM default rule.', 'Nachbarumrisse aus OSM, im Umkreis von 150 m. Höhen wie im Energiemodell (js/archetype_sg.js neighbourHeight): HDB-Blöcke nach HDB-Geschossen, 3,6 m für das erste und 2,8 m für jedes weitere; sonst OSM height, oder building:levels × 3,2 m, oder die GBA-Höhe (Global Building Atlas); sonst die OSM-Standardregel.'),
+    onParam: setSolarParam,
+    onGo: (what) => (what === 'windows' ? goto('params', '#pr-WWR', 'WWR') : what === 'height' ? goto('params', '#pg-storeys') : what === 'weather' ? goto('params', '#pp-weather') : null),
+    onFacade: (fid) => { if (fid === 'all') { S.saFid = 'all'; S.viewer?.highlight(null); $('#pickinfo').textContent = ''; renderSolarCard(); } else pickFacade(fid); },
+    onNbHover: (id) => { S.viewer?.highlight(id || (S.saFid !== 'all' ? S.saFid : null)); S.mapApi.setSolarHighlight?.(id ? nbFeature(S.sa, id, F2.toLonLat) : null); },
+    onSun: (mo, hr) => { const sm = $('#smonth'), sh = $('#shour'); if (!sm || !sh) return; sm.value = String(mo + 1); sh.value = String(Math.max(+sh.min, Math.min(+sh.max, hr))); setSun(); },
+    onShow3D: () => $('#ov-viewer')?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
+    onMark: (k) => { S.solarMode = k || 'irr'; const sel = $('#scolor'); if (sel) sel.value = S.solarMode; applyColoring(); } });
 }
 function setSun() {
   if (!S.viewer) return;
@@ -528,6 +585,8 @@ async function renderOverview() {
         h('div', { class: 'viewer-tools' },
           h('label', {}, L('太阳 ', 'Sun ', 'Sonne '), h('select', { id: 'smonth', onchange: () => setSun() }, ...C.MONTHS.map((t, i) => h('option', { value: i + 1, selected: i === 2 }, t))),
             h('input', { type: 'range', id: 'shour', min: 7, max: 19, step: 0.5, value: 13, oninput: () => setSun() }), h('span', { id: 'shourl' }, '13:00')),
+          h('label', {}, L('着色 ', 'Colour ', 'Farbe '), h('select', { id: 'scolor', onchange: (e) => { S.solarMode = e.target.value; applyColoring(); } },
+            ...SOLAR_MODES().map(([k, t]) => h('option', { value: k, selected: k === S.solarMode }, t)))),
           h('span', { class: 'legend', id: 'legend' }),
           CITY.layers.walk ? h('button', { type: 'button', class: 'btn small walkbtn', id: 'walkbtn', onclick: () => walkHere(),
             title: L('在这栋楼周围的街区里第一人称走动', 'Walk in first person through the streets around this building', 'In der Ich-Perspektive durch die Straßen um dieses Gebäude gehen') }, L('走进街区', 'Walk the streets', 'Durch die Straßen gehen')) : null),
@@ -538,6 +597,7 @@ async function renderOverview() {
           'Fotos auf Mapillary im Umkreis von 60 m, die dieses Gebäude zeigen: zuerst die, deren Blickrichtung das Gebäude vor jedem Nachbarn trifft, gereiht nach Entfernung, Frontalität und Alter; höchstens 3, möglichst von verschiedenen Seiten. Die orangen Punkte auf der Karte sind die Aufnahmeorte, die Linien die Blickrichtung. Fotos unter CC BY-SA 4.0, Nennung unter jedem Foto; Verdeckung durch Bäume ist noch nicht berücksichtigt.'))),
         h('span', { class: 'aside', id: 'ov-mly' })),
         h('div', { id: 'ov-photos' })) : null,
+      h('div', { class: 'card', id: 'ov-solar' }),
       h('div', { class: 'card', id: 'ov-cool' }, h('div', { class: 'card-head' }, h('h3', {}, L('逐月制冷需求', 'Monthly cooling demand', 'Monatlicher Kühlbedarf'), h('span', { id: 'cool-tip' })), h('span', { class: 'aside', id: 'cool-aside' })), h('div', { id: 'ov-monthly' })),
       h('div', { class: 'card', id: 'ov-elec' }, h('div', { class: 'card-head' }, h('h3', {}, L('用电（按用途）', 'Electricity by end use', 'Strom nach Verwendung'), h('span', { id: 'elec-tip' })), h('span', { class: 'aside', id: 'elec-aside' })),
         h('div', { id: 'ov-ebars' }), h('div', { id: 'ov-emonth' })),
@@ -550,6 +610,8 @@ async function renderOverview() {
   }
   const v = await ensureViewer($('#ov-viewer'));
   if (v) { v.setTheme({ dark: S.dark }); v.setBuilding(viewModel(S.b.m)); applyColoring(); setSun(); }
+  if (v && S.saFid !== 'all') v.highlight(S.saFid);
+  renderSolarCard();
   const res = S.sim.res, pr = S.prior.cond || S.prior, s = S.sum, m = S.b.m;
   C.monthly($('#ov-monthly'), { series: [
     { label: L('显热', 'Sensible', 'Sensibel'), values: res.monthly.coolSens, color: 'var(--c3)', stack: true },

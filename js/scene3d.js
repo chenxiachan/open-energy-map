@@ -14,7 +14,8 @@
 //    neighbour it is normal external wall (same pickable mesh and colour as the facade, gets windows).
 //    neighborHeight null on a party segment = party wall over the full height.
 //  - wwr applies to the total exposed wall area of a facade, including those upper parts.
-//  - setColoring also accepts an optional `format(value) → string` used in the hover tooltip.
+//  - setColoring also accepts an optional `format(value) → string` used in the hover tooltip, and for neighbours
+//    `nbValues` (id → value), `nbColorFn` and `nbFormat`: a neighbour with a value is tinted in its colour.
 //    Party-wall parts are never coloured (they do not lose heat in the model).
 //  - The ground floor ("floor") cannot be seen from outside, so it is drawn as a plinth plate 0.35 m
 //    wider than the footprint on exposed sides; its value colours that plate.
@@ -1126,12 +1127,31 @@ export function createViewer(container, opts = {}) {
     if (v == null || v === '' || !Number.isFinite(+v)) return null;
     return +v;
   }
+  // neighbours carry their own values, ramp and format (setColoring nbValues, nbColorFn, nbFormat)
+  function nbValueOf(id) {
+    if (!coloring || !coloring.nbValues || typeof coloring.nbColorFn !== 'function') return null;
+    const v = coloring.nbValues[id];
+    if (v == null || v === '' || !Number.isFinite(+v)) return null;
+    return +v;
+  }
   function applyStyles() {
     for (const el of elements.values()) {
       const sel = el.id === selectedId;
       const glow = sel ? T.selGlow : el.id === hoverId ? T.hoverGlow : 0;
       if (el.kind === 'neighbor') {
-        el.meshes[0].material = el.id === selectedId ? M.nbSel : el.id === hoverId ? M.nbHover : M.nb;
+        // a value for a neighbour (e.g. how much sun it takes from the building) tints it, a little less translucent
+        const v = el.id === selectedId ? null : nbValueOf(el.id);
+        let mat = el.id === selectedId ? M.nbSel : el.id === hoverId ? M.nbHover : M.nb;
+        if (v != null) {
+          try {
+            tmpC.set(coloring.nbColorFn(v));
+            el.valMat ||= own(M.nb.clone());
+            el.valMat.color.copy(tmpC);
+            el.valMat.opacity = Math.min(0.85, T.nbOpacity + (el.id === hoverId ? 0.5 : 0.4));
+            mat = el.valMat;
+          } catch (err) { /* keep the plain neighbour */ }
+        }
+        el.meshes[0].material = mat;
         continue;
       }
       const v = valueOf(el.id);
@@ -1154,7 +1174,7 @@ export function createViewer(container, opts = {}) {
     dirty = true;
   }
   function setColoring(c) {
-    coloring = c && typeof c === 'object' ? { values: c.values || {}, colorFn: c.colorFn, format: c.format } : null;
+    coloring = c && typeof c === 'object' ? { values: c.values || {}, colorFn: c.colorFn, format: c.format, nbValues: c.nbValues || null, nbColorFn: c.nbColorFn, nbFormat: c.nbFormat } : null;
     applyStyles();
   }
   function setHover(id) {
@@ -1360,10 +1380,10 @@ export function createViewer(container, opts = {}) {
     }
     let val = null;
     if (hit.part !== 'party') {
-      const v = valueOf(el.id);
+      const nb = el.kind === 'neighbor', v = nb ? nbValueOf(el.id) : valueOf(el.id), f = nb ? coloring?.nbFormat : coloring?.format;
       if (v != null) {
         let s = null;
-        try { s = coloring.format ? coloring.format(v) : null; } catch (err) { s = null; }
+        try { s = f ? f(v) : null; } catch (err) { s = null; }
         val = s != null ? String(s) : `${tr('数值', 'Value', 'Wert')} ${fmtNum(v, 2)}`;
       }
     }

@@ -28,37 +28,108 @@
 > [!NOTE]
 > 本项目是研究原型，仍在开发中。结果为估算值，仅供参考，不能替代能源证书或现场评估。
 
-## 概述
+## 一栋一栋地对齐开放数据
 
-Open Energy Map 将开放数据逐栋对齐：OpenStreetMap 轮廓、巴伐利亚 LoD2 建筑模型、2022 年人口普查和逐时气象数据。页面据此在浏览器里为任意一栋建筑建立能耗模型，无需安装，也无需注册。每栋楼用同一个模型，所以结果可以在单栋、街道和全市三个尺度上阅读。OpenStreetMap、人口普查和 ERA5 覆盖德国全境，同样的方法可以扩展到更多城市和地区。
+地图上的每一栋楼，都是几份为别的用途而做的开放数据交汇的地方：OpenStreetMap 志愿者画的轮廓、测绘部门的三维模型、人口普查网格、逐时气象记录、公共住房登记。Open Energy Map 一栋一栋地把它们对齐，再在每一栋楼上运行同一个能耗模型。结果可以在单栋、街区和全市三个尺度上看，每一项输入都能追溯到它来自的数据集、文献和页码。
 
-新加坡是第二座城市，也是第一座湿热气候的城市。那里的轮廓接上 HDB 组屋资料、URA 总体规划和卫星估计的楼高；热模型补上了制冷需要的部分：湿空气的潜热负荷，住宅夜里给卧室开空调、闷热的下午按室温开一部分，以及按用途分的用电和各类空调系统的能效。输入按 BCA 公布的商业楼实测能耗和 EMA 的住户用电标定，再在标定没用到的楼和年份上检验。
-
-## 城市
-
-| 城市 | 估算什么 | 建筑数 | 主要开放数据 | 对照的实测 | 打开 |
-|---|---|---|---|---|---|
-| **慕尼黑**（首个城市） | 供暖需求、终端能源、CO₂、峰值负荷 | 205,491 栋供暖建筑 | OpenStreetMap、巴伐利亚 LoD2、Zensus 2022、ERA5 | Heizspiegel München 2018 账单；公共建筑的能耗证书 | [地图](https://chenxiachan.github.io/open-energy-map/?lang=zh) |
-| **新加坡** | 制冷需求（显热和潜热）、按用途分的用电、CO₂、制冷峰值负荷 | 120,595 栋建筑 | OpenStreetMap、HDB、URA 2019 总体规划、BCA 清单、GlobalBuildingAtlas、ERA5 | BCA 公布的商业楼实测能耗；EMA 住户用电 | [地图](https://chenxiachan.github.io/open-energy-map/?city=sg&lang=zh) |
-
-## 功能
+项目经历了六次主要更新。每一次要么把更多数据纳入这种对齐，要么增加一种查看和检验对齐结果的方式。
 
 <p align="center"><a href="https://chenxiachan.github.io/open-energy-map/?lang=zh"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/features-zh-dark.jpg">
   <img src="assets/readme/features-zh-light.jpg" alt="地图的四个画面：单栋建筑的三维模型和区间、带来源的输入参数表、全市单位面积供暖需求图层、三维街区漫游">
 </picture></a></p>
 
-- **单栋建模。** 点一栋楼或搜索地址，逐时热模型给出 P10–P90 区间：慕尼黑是供暖需求、终端能源、CO₂ 和峰值负荷，新加坡是制冷需求（含潜热）、按用途分的用电、CO₂ 和制冷峰值负荷。
-- **可追溯的输入。** 每项输入都标注来源等级（实测、已发表表格、假设、用户输入、账单标定），并注明文献和页码。页面说明不确定性来自哪里，以及补充哪项数据最能缩小区间。
-- **热平衡和制冷平衡。** 按构件给出热损失和得热，也显示在三维立面上，太阳可调到一年中任意时刻。每个结果都能展开成算式，一直点到产生它的输入和系数。
-- **实测能耗并列。** 新加坡 BCA 名单里的商业楼，在模型旁边显示公布的实测能耗。
-- **账单标定与改造。** 输入账单后用贝叶斯方法缩小区间：慕尼黑是供暖账单，新加坡是电费账单，可以是整栋楼、一户或一栋楼的全部住户。改造措施在同一模型上比较：慕尼黑是保温、换窗和热泵，新加坡是高效空调、隔热玻璃、遮阳、屋顶隔热、LED 和 25 °C 设定温度。
-- **全市图层。** 慕尼黑 205,491 栋供暖建筑汇总到人口普查的 100 m 网格（27,287 格），包括地方供热规划用的热需求密度；新加坡 120,595 栋建筑汇总到国家坐标系（SVY21）的 100 m 格，包括区域供冷用的冷需求密度。任何颜色都不对应单一地址。
-- **三维街景。** 在所选建筑周围的街区里漫游，并看街景照片；慕尼黑还有 LoD2 建筑、地形和单棵树木。
-- **导出（慕尼黑）。** EnergyPlus（IDF、EPW）和 [CityGML Energy ADE 3.0](https://github.com/tudelft3d/Energy_ADE)，带每项输入的区间和来源等级。
-- **给 AI 智能体用。** MCP 服务以 JSON 返回同一个模型，智能体就能引用可追溯的建筑能耗（见下）。
+| | 更新 | 对齐了什么 | 得到什么 |
+|---|---|---|---|
+| 1 | [慕尼黑，第一座城市](#update-1) | OpenStreetMap、巴伐利亚 LoD2、2022 年人口普查、ERA5、德国建筑类型学 | 205,491 栋供暖建筑的供暖需求、终端能源、CO₂ 和峰值负荷 |
+| 2 | [每项输入都可追溯](#update-2) | 每项输入的来源等级、文献和页码；用户的账单 | P10–P90 区间、贝叶斯标定、最能缩小区间的数据、导出 |
+| 3 | [街道尺度](#update-3) | Mapillary 照片、LoD2 建筑、DGM1 地形、DOP40 正射影像、单棵树木 | 拍到所选建筑的照片，以及在它所在街区里漫游 |
+| 4 | [新加坡，制冷气候](#update-4) | OpenStreetMap、HDB、URA、BCA、GlobalBuildingAtlas、按樟宜站和 Solargis 订正的 ERA5 | 120,595 栋建筑的制冷需求和按用途分的用电 |
+| 5 | [给 AI 智能体用](#update-5) | 同一个模型和它的来源，通过 MCP 提供 | 智能体可以带着来源引用的建筑能耗 |
+| 6 | [日照、遮挡与光伏](#update-6)（最新） | 逐个立面对齐邻楼、气象、太阳几何和屋顶坡面 | 等效光伏面积、一次反射，每个数都有出处和算式 |
 
-## 给 AI 智能体用
+<a name="update-1"></a>
+## 1. 慕尼黑，第一座城市
+
+*2026 年 11 月。* OpenStreetMap 的轮廓和巴伐利亚 LoD2 建筑模型匹配，LoD2 覆盖到的地方由它给出高度、屋顶形状和层数；共用墙来自相接的邻楼。建筑所在的 100 m 普查网格给出建成年代和供暖能源的先验，年代类别从德国住宅类型学取 U 值和气密性，再用 ERA5 气象运行 ISO 13790 的逐时 5R1C 模型。
+
+| 数据 | 提供方 | 用途 | 许可 |
+|---|---|---|---|
+| [建筑轮廓、标签和地址](https://www.openstreetmap.org/copyright) | © OpenStreetMap 贡献者，2026-11-21 快照 | 轮廓、用途、地址搜索 | ODbL 1.0 |
+| [LoD2 建筑模型](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=lod2) | 巴伐利亚测绘局（Bayerische Vermessungsverwaltung） | 高度、屋顶、层数、建筑编号 | CC BY 4.0 |
+| [2022 年人口普查 100 m 网格](https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Bevoelkerung/Zensus2022/_inhalt.html) | 德国联邦和各州统计局 | 建成年代、供暖能源、住宅面积 | dl-de/by-2-0 |
+| [逐时气象](https://open-meteo.com/en/docs/historical-weather-api) | Open-Meteo，哥白尼气候变化服务的 ERA5 和 ERA5-Land，2010–2025 年 | 典型气象年（取自 2010–2024 年），以及账单年份的实际气象 | CC BY 4.0 |
+| [德国住宅建筑类型学](https://www.iwu.de/fileadmin/publikationen/gebaeudebestand/episcope/2015_IWU_LogaEtAl_Deutsche-Wohngeb%C3%A4udetypologie.pdf) | IWU，TABULA / EPISCOPE（2015） | 按年代类别的 U 值和改造比例 | 引用 |
+| 使用剖面、参考面积、终端能源 | DIN V 18599-10、[GEG 2024](https://www.gesetze-im-internet.de/geg/) | 非住宅建筑的使用时间表、GEG 参考面积、一次能源和 CO₂ | 引用 |
+
+结果和 [Heizspiegel München 2018](https://web.archive.org/web/20240416131550/https://www.heizspiegel.de/fileadmin/hs/khsp/muenchen/Heizspiegel_Muenchen_2018_Abrechnungsjahr_2016_web.pdf#page=4) 的账单、公共建筑的能耗证书做了对比。
+
+- **单栋建模。** 点任意一栋楼或搜索地址：供暖需求、终端能源、CO₂ 和峰值负荷，都给出 P10–P90 区间。
+- **热平衡。** 按构件给出热损失和得热，也显示在三维立面上，太阳可调到一年中任意时刻。
+- **全市图层。** 205,491 栋供暖建筑汇总到人口普查 100 m 网格的 27,287 个格子，包括地方供热规划用的热需求密度。任何颜色都不对应单一地址。
+
+<a name="update-2"></a>
+## 2. 每项输入都可追溯
+
+*2026 年 11 月。* 每项输入都标注来源等级（实测、已发表表格、标定、假设、用户输入），并注明来自哪份文献、哪一页，链接直接打开到那一页。输入按各自的区间抽样，所以每个结果都是 P10–P90 区间；页面说明区间来自哪些输入，以及补充哪项数据最能缩小它。每个结果都能展开成算式，一直点到产生它的输入和系数。
+
+| 信息 | 来源 | 用途 |
+|---|---|---|
+| 每项输入背后的表格、标准和研究 | 带文献和页码列在 [data/archetypes_sources.md](data/archetypes_sources.md)（慕尼黑）和 [data/archetypes_sg_sources.md](data/archetypes_sg_sources.md)（新加坡），也列在起始页底部 | 每项输入的来源等级和区间 |
+| 年度账单 | 用户在页面上输入，不离开浏览器 | 贝叶斯标定：带自适应回火和 pCN 步的序贯蒙特卡洛 |
+
+- **账单标定与改造。** 账单缩小一栋楼的区间。改造措施（慕尼黑是保温、换窗和热泵）在同一个模型、同一批抽样上比较。
+- **导出（慕尼黑）。** EnergyPlus（IDF、EPW）和 [CityGML Energy ADE 3.0](https://github.com/tudelft3d/Energy_ADE)，带每项输入的区间和来源等级。
+
+<a name="update-3"></a>
+## 3. 街道尺度
+
+*2026 年 11 月。* 60 m 内的街景照片按镜头射线挑选：射线先打到所选建筑、没被邻楼挡住的排在前面。第一人称漫游走过建筑周围的街道。慕尼黑的漫游用 LoD2 建筑、DGM1 地形、DOP40 正射影像和单棵树木搭建；新加坡用能耗模型同样高度的轮廓和 OpenStreetMap 里标注的树。
+
+| 数据 | 提供方 | 用途 | 许可 |
+|---|---|---|---|
+| [街景照片](https://www.mapillary.com/) | Mapillary 贡献者，运行时加载 | 所选建筑的照片 | CC BY-SA 4.0 |
+| [DGM1 地形](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=dgm1) | 巴伐利亚测绘局 | 漫游的地面（慕尼黑） | CC BY 4.0 |
+| [DOP40 正射影像](https://geodaten.bayern.de/opengeodata/) | 巴伐利亚测绘局 | 漫游的地面贴图（慕尼黑） | CC BY 4.0 |
+| [单棵树木](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=einzelbaeume) | 巴伐利亚测绘局 | 漫游里的树（慕尼黑） | CC BY 4.0 |
+| [材质贴图](https://ambientcg.com/) | ambientCG | 漫游的材质 | CC0 1.0 |
+| [底图](https://openfreemap.org/) | OpenFreeMap，运行时加载 | 地图 | © OpenMapTiles，© OpenStreetMap 贡献者 |
+
+<a name="update-4"></a>
+## 4. 新加坡，制冷气候
+
+*2026 年 11 月。* 新加坡是第二座城市，也是第一座湿热气候的城市。OpenStreetMap 轮廓和 HDB 物业记录、URA 2019 总体规划用地和卫星建筑高度相连；BCA 名单里的商业楼带来它们的总楼面面积、空调系统和冷站效率。热模型加上制冷需要的部分：湿空气的潜热负荷、夜间卧室开空调并在闷热下午开一部分的住宅，以及按用途分的用电和各类空调系统的效率。
+
+| 数据 | 提供方 | 用途 | 许可 |
+|---|---|---|---|
+| [建筑轮廓、标签和地址](https://download.geofabrik.de/asia/malaysia-singapore-brunei.html) | © OpenStreetMap 贡献者，Geofabrik 2026-11-24 提取 | 轮廓、用途、地址搜索 | ODbL 1.0 |
+| [HDB Property Information](https://data.gov.sg/datasets/d_17f5382f26140b1fdae0ba2ef6239d2f/view) | 建屋发展局（HDB），经 data.gov.sg | 层数、竣工年份、各户型户数 | [SODL 1.0](https://data.gov.sg/open-data-licence) |
+| [HDB Existing Building](https://data.gov.sg/datasets/d_16b157c52ed637edd6ba1232e026258d/view) | HDB，经 data.gov.sg | 把组屋记录连到轮廓 | [SODL 1.0](https://data.gov.sg/open-data-licence) |
+| [URA Master Plan 2019 Land Use](https://data.gov.sg/datasets/d_90d86daa5bfaa371668b84fa5f01424f/view) | 市区重建局（URA），经 data.gov.sg | 其他建筑的类型 | [SODL 1.0](https://data.gov.sg/open-data-licence) |
+| [规划区](https://data.gov.sg/datasets/d_4765db0e87b9c86336792efe8a1f7a66/view)和[规划小区](https://data.gov.sg/datasets/d_8594ae9ff96d0c708bc2af633048edfb/view) | URA，经 data.gov.sg | 全岛边界和检验用的分区 | [SODL 1.0](https://data.gov.sg/open-data-licence) |
+| BCA 建筑能耗名单 [2017–18](https://data.gov.sg/datasets/d_16e7a5921aef24f610f808b16d1480ce/view)、[2019](https://data.gov.sg/datasets/d_58ef51877ac0e3018292f6de814af5f7/view)、[2020](https://data.gov.sg/datasets/d_e86d8a219d0936dbb321ade068a381da/view) | 建设局（BCA），经 data.gov.sg | 总楼面面积、空调系统和冷站效率；在模型旁显示的实测能耗 | [SODL 1.0](https://data.gov.sg/open-data-licence) |
+| [BCA Green Mark 建筑](https://data.gov.sg/datasets/d_da116ef216e3fb501846e1c9faf7e683/view) | BCA，经 data.gov.sg | 把名单里的楼连到轮廓 | [SODL 1.0](https://data.gov.sg/open-data-licence) |
+| [建筑高度，GlobalBuildingAtlas LoD1](https://github.com/zhu-xlab/GlobalBuildingAtlas) | Zhu 等（2025） | HDB 和 OpenStreetMap 都没有高度时 | CC BY-NC 4.0 |
+| 2020 年人口普查，按住宅类型的[人口](https://data.gov.sg/datasets/d_7f243956483d5901f237e6f87b096636/view)和[住户](https://data.gov.sg/datasets/d_388f9c61f437a588b47b008a012d13fa/view) | 统计局（SingStat），经 data.gov.sg | 私宅面积、住房存量 | [SODL 1.0](https://data.gov.sg/open-data-licence) |
+| [公众假期](https://data.gov.sg/datasets/d_8ef23381f9417e4d4254ee8b4dcdb176/view) | 人力部（MOM），经 data.gov.sg | 使用时间表 | [SODL 1.0](https://data.gov.sg/open-data-licence) |
+| [逐时气象](https://open-meteo.com/en/docs/historical-weather-api) | Open-Meteo，ERA5 和 ERA5-Land，2010–2025 年；干球温度按新加坡气象局（MSS）樟宜站逐月气候订正；DHI 和 DNI 按 Erbs 等（1982）从 GHI 拆出，再对齐 [Global Solar Atlas](https://globalsolaratlas.info/) 的 Solargis 长期均值 | 典型气象年和各年实际气象 | CC BY 4.0（ERA5） |
+
+用于标定和检验、不在本仓库中的数据：
+
+| 数据 | 提供方 | 用途 |
+|---|---|---|
+| [建筑能耗数据 2022–2025](https://go.gov.sg/bca-bebr-data) | BCA | 商业类型的标定，在留出的楼和年份上检验 |
+| [新加坡能源统计](https://www.ema.gov.sg/resources/singapore-energy-statistics/chapter3) | 能源市场管理局（EMA） | 按规划区的住户用电（2018–2019 年标定，2022–2024 年检验）、按部门的全岛总量 |
+| 2017 年住户能耗研究（NEA 2018 年 5 月 5 日新闻稿） | 国家环境局（NEA） | 空调占住户用电的比例（24%），作为先验 |
+
+- **单栋建模。** 制冷需求（显热和潜热）、按用途分的用电、CO₂ 和制冷峰值负荷，都给出 P10–P90 区间；BCA 名单里的楼在估算旁显示公布的实测能耗。
+- **账单标定与改造。** 整栋楼、一户或一栋楼全部住户的电费账单缩小区间；高效空调、隔热玻璃、遮阳、屋顶隔热、LED 和 25 °C 设定温度在同一模型上比较。
+- **全岛图层。** 120,595 栋建筑汇总到国家坐标系（SVY21）的 100 m 格，包括区域供冷用的冷需求密度。
+
+<a name="update-5"></a>
+## 5. 给 AI 智能体用
+
+*2026 年 11 月。*
 
 <p align="center"><img src="assets/readme/mcp-demo.gif" width="880" alt="Claude Code 通过 MCP 向 Open Energy Map 查询 Schellingstraße 51，回答里给出区间、主要不确定来源和改造假设"></p>
 <p align="center"><sub>一次真实的 Claude Code 会话的回放（<a href="assets/readme/mcp-demo.mp4">MP4</a>）。提问、工具调用和回答都是原样，工具返回的 JSON 做了摘要，路径做了缩短。</sub></p>
@@ -132,7 +203,28 @@ node agent/oem.mjs building --city sg --address "blk 512 hougang ave 10"
 选项、编号和返回字段见 [agent/README.md](agent/README.md)（英文）。
 </details>
 
-## 方法与数据
+<a name="update-6"></a>
+## 6. 日照、遮挡与光伏
+
+*2026 年 12 月，最新。* 最新的一次更新，逐个立面、逐个屋顶坡面地把每栋楼和它的邻楼、气象、太阳轨迹对齐。实景照片下面的一张卡片，对每个立面给出：太阳轨迹叠加周边建筑轮廓，按直射照到立面的比例着色；窗面年辐照从哪来；地面、周边墙面和屋顶的一次反射；光伏有效辐照的逐月逐时分布；以及窗、外墙和屋顶的等效光伏面积，坡屋顶按 3D 视图画出的坡面拆分。
+
+| 输入 | 取值或方法 | 来源 | 等级 |
+|---|---|---|---|
+| 气象和邻楼 | 同更新 1 和 4 | 见上 | 数据 |
+| 太阳位置 | 用傅里叶级数算赤纬和均时差 | Spencer（1971） | 方法 |
+| 天空散射 | 环日部分随直射一起遮挡，其余按各向同性 | [Hay 和 Davies（1980）](https://pvlib-python.readthedocs.io/en/stable/reference/generated/pvlib.irradiance.haydavies.html) | 文献 |
+| 地面、墙面、屋顶反射率 | 各 0.2，漫反射；可在卡片上改 | [EnergyPlus](https://bigladdersoftware.com/epx/docs/) 中 Site:GroundReflectance 和 ShadingProperty:Reflectance 的默认值 | 默认值 |
+| 入射角修正 | a_r = 0.16；可在卡片上改 | [Martin 和 Ruiz（2001）](https://pvlib-python.readthedocs.io/en/stable/reference/generated/pvlib.iam.martin_ruiz.html)，pvlib 的默认值 | 文献 |
+| 屋顶坡面 | 双坡、四坡或截顶坡屋面，取自 LoD2 或 OpenStreetMap 的屋顶 | 3D 视图的规则 | 计算 |
+| 等效光伏面积 | 面积 × 光伏有效辐照 ÷ 水平面无遮挡辐照 | 本卡片 | 计算 |
+
+- **每个数都能检验。** 每个数都能展开成算式，每一步都标出等级和出处。反射率和入射角系数可以就地修改，卡片立即重算；窗墙比这类模型输入链接到 **参数与来源** 里对应的行。
+- **那一刻的太阳。** 点逐月逐时图的一个格子或太阳轨迹上的一个点，3D 视图的太阳就调到那个时刻，阴影可以和数字对照。
+- **邻楼标在地图上。** 150 m 内的全部建筑都可以按挡掉或反射的量标在地图和 3D 视图上。散点图按高度、距离、视高度角或占视野比例给邻楼排序，并给出每种量的秩相关；点开一栋邻楼，可以看它的分解，以及它在哪些月份、哪些时刻挡住阳光。
+
+卡片和能耗模型并列显示，能耗模型仍用自己固定的地面反射。
+
+## 方法，逐步说明
 
 任意一栋建筑的 **方法与导出**（慕尼黑）或 **方法**（新加坡）页逐条说明每一步的假设和来源。
 
@@ -143,6 +235,7 @@ node agent/oem.mjs building --city sg --address "blk 512 hougang ave 10"
 |---|---|---|
 | 几何 | OSM 轮廓；LoD2 覆盖轮廓时，高度、屋顶和层数取自巴伐利亚 LoD2 模型；由相邻建筑识别共用墙；参考面积按 GEG 计算 | OpenStreetMap、LoD2、GEG 2024 |
 | 遮挡与日照 | 对 150 m 内所有建筑做光线追踪；由地平线扫描得到天空可视因子；立面辐照按 Hay 和 Davies 模型计算 | ERA5 |
+| 反射与光伏（建筑面板） | 地面、墙面和屋顶的一次漫反射，反射率 0.2（EnergyPlus 默认值）；屋顶拆成双坡、四坡或截顶坡面；入射角修正按 Martin 和 Ruiz（a_r 0.16）；等效光伏面积以水平面无遮挡辐照为基准。和能耗模型并列显示，能耗模型仍用固定的地面反射 | ERA5 |
 | 气象 | 2010 至 2025 年逐时数据；用简化的 Sandia 方法生成典型气象年；标定时使用账单年份的实际气象 | Open-Meteo（ERA5） |
 | 构造 | 建成年代先验取自建筑所在 100 m 网格的 Zensus 2022 年代分布；构件 U 值、气密性和改造比例按年代分级 | Zensus 2022、IWU / TABULA |
 | 热模型 | 按 ISO 13790 的逐时 5R1C 模型；非住宅的通风和使用时段按 DIN V 18599 | ISO 13790、DIN V 18599 |
@@ -163,24 +256,6 @@ node agent/oem.mjs building --city sg --address "blk 512 hougang ave 10"
 | 空调系统 | 按系统取季节 COP：分体机和多联机、冷水机组、区域供冷；名单内的楼用它自己的冷站效率 | BCA、NEA |
 | 标定与检验 | 商业楼用一半 BCA 楼标定，在另一半楼和另一年上检验；住宅用 EMA 2018 至 2019 年的住户用电标定（以 NEA 实测的空调用电占比为先验），在 2022 至 2024 年上检验；全岛总量和 EMA 的分部门用电对照 | BCA、EMA、NEA |
 | CO₂ | 用电乘以当年的电网排放系数 | EMA |
-</details>
-
-<details>
-<summary>数据与许可</summary>
-
-| 数据 | 来源 | 许可 |
-|---|---|---|
-| 建筑轮廓、标签和地址 | © OpenStreetMap 贡献者 | ODbL 1.0 |
-| LoD2 建筑模型、DGM1 地形、DOP40 正射影像、单棵树木 | 巴伐利亚测绘局（Bayerische Vermessungsverwaltung） | CC BY 4.0 |
-| 2022 年人口普查 100 m 网格数据 | 联邦和州统计局（Statistische Ämter des Bundes und der Länder） | dl-de/by-2-0 |
-| 逐时气象（ERA5） | Open-Meteo、哥白尼气候变化服务 | CC BY 4.0 |
-| 街景照片（运行时加载） | Mapillary | CC BY-SA 4.0 |
-| 底图（运行时加载） | OpenFreeMap | © OpenMapTiles、© OpenStreetMap 贡献者 |
-| 材质贴图 | ambientCG | CC0 1.0 |
-| 新加坡：HDB 组屋资料和建筑轮廓、URA 2019 总体规划、BCA 建筑能耗清单 2017 至 2020 年、公众假期 | data.gov.sg（HDB、URA、BCA、人力部） | Singapore Open Data Licence 1.0 |
-| 新加坡：楼高 | GlobalBuildingAtlas LoD1（Zhu 等，2025） | CC BY-NC 4.0 |
-
-已发表的表格和标准，例如 IWU / TABULA 建筑类型学、DIN V 18599、GEG 2024、Heizspiegel München 2018 和 Loga 等（2019），以及新加坡 BCA、NEA、EMA、新加坡统计局和 HDB 的出版物，均在使用处注明出处。完整列表见地图起始页底部，新加坡的见 [data/archetypes_sg_sources.md](data/archetypes_sg_sources.md)。
 </details>
 
 ## 本地运行
@@ -205,8 +280,7 @@ LICENSE       许可条款
 
 请以 "Open Energy Map, (c) 2026 Xia Chen" 注明出处，并保留许可声明。
 
-<details>
-<summary>BibTeX</summary>
+**BibTeX**
 
 ```bibtex
 @software{chen2026openenergymap,
@@ -217,7 +291,6 @@ LICENSE       许可条款
   note   = {Georg Nemetschek Institute Artificial Intelligence for the Built World, Technical University of Munich}
 }
 ```
-</details>
 
 - **代码和模型**（index.html、css/、js/、agent/）：[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0)。
 - **计算结果、为本项目整理的数据和文字**：[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/deed.zh-hans)。第三方数据按各自的许可。

@@ -10,6 +10,7 @@ export function createMap(container, { onClick, onCityHover, dark = false, cente
   });
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
   let sel = null, nb = null, cam = null, wcam = null, isDark = dark;   // cam: Mapillary cameras of the photo card; wcam: the street walk (js/walk.js)
+  let solar = null, solarHl = null;   // neighbours tinted by what they do to the selected building's sunlight (js/solaraccess.js via the panel); the one hovered
   let inset = 0;   // px of the map hidden under the street walk at the top
   let saved = null;   // the map view before the small-map mode
   // City overview (data/city/grid.json via main.js): the 100 m Zensus cells at every zoom, drawn flat under the 3D
@@ -55,10 +56,13 @@ export function createMap(container, { onClick, onCityHover, dark = false, cente
       });
     }
     addCity();
+    dimBase();
     if (!map.getSource('nb')) map.addSource('nb', { type: 'geojson', data: nb || empty() });
     if (!map.getSource('sel')) map.addSource('sel', { type: 'geojson', data: sel || empty() });
     if (!map.getSource('cam')) map.addSource('cam', { type: 'geojson', data: cam || empty() });
     if (!map.getSource('walkcam')) map.addSource('walkcam', { type: 'geojson', data: wcam || empty() });
+    if (!map.getSource('solar')) map.addSource('solar', { type: 'geojson', data: solar || empty() });
+    if (!map.getSource('solar-hl')) map.addSource('solar-hl', { type: 'geojson', data: solarHl || empty() });
     if (!map.getLayer('cam-ray')) map.addLayer({ id: 'cam-ray', type: 'line', source: 'cam', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': isDark ? '#f2b33d' : '#b35c00', 'line-width': 2, 'line-opacity': 0.9 } });
     if (!map.getLayer('cam-pt')) map.addLayer({ id: 'cam-pt', type: 'circle', source: 'cam', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 7, 'circle-color': isDark ? '#f2b33d' : '#b35c00', 'circle-stroke-width': 2, 'circle-stroke-color': isDark ? '#1b1e21' : '#ffffff' } });
     if (!map.getLayer('cam-no')) map.addLayer({ id: 'cam-no', type: 'symbol', source: 'cam', filter: ['==', ['geometry-type'], 'Point'], layout: { 'text-field': ['get', 'n'], 'text-size': 10, 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true }, paint: { 'text-color': isDark ? '#1b1e21' : '#ffffff' } });
@@ -66,7 +70,12 @@ export function createMap(container, { onClick, onCityHover, dark = false, cente
     if (!map.getLayer('walkcam-cone')) map.addLayer({ id: 'walkcam-cone', type: 'fill', source: 'walkcam', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': isDark ? '#f2b33d' : '#b35c00', 'fill-opacity': 0.3 } });
     if (!map.getLayer('walkcam-pt')) map.addLayer({ id: 'walkcam-pt', type: 'circle', source: 'walkcam', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 6, 'circle-color': isDark ? '#f2b33d' : '#b35c00', 'circle-stroke-width': 2.5, 'circle-stroke-color': isDark ? '#1b1e21' : '#ffffff' } });
     if (!map.getLayer('nb-line')) map.addLayer({ id: 'nb-line', type: 'line', source: 'nb', paint: { 'line-color': isDark ? '#7ea6e0' : '#3c6aa8', 'line-width': 1, 'line-opacity': 0.55 } });
+    if (!map.getLayer('solar-3d')) map.addLayer({ id: 'solar-3d', type: 'fill-extrusion', source: 'solar', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.9 } });
+    if (!map.getLayer('solar-hl-3d')) map.addLayer({ id: 'solar-hl-3d', type: 'fill-extrusion', source: 'solar-hl', paint: { 'fill-extrusion-color': isDark ? '#f2b33d' : '#e07b00', 'fill-extrusion-height': ['+', ['get', 'h'], 0.8], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.95 } });
+    // the values of the tinted neighbours; where labels collide the larger value wins
+    const addSolarLbl = () => { if (!map.getLayer('solar-lbl')) map.addLayer({ id: 'solar-lbl', type: 'symbol', source: 'solar', filter: ['==', ['geometry-type'], 'Point'], layout: { 'text-field': ['get', 'label'], 'text-size': 11, 'text-font': ['Noto Sans Bold'], 'symbol-sort-key': ['*', -1, ['get', 'v']] }, paint: { 'text-color': isDark ? '#f1f1ee' : '#1d2124', 'text-halo-color': isDark ? 'rgba(20,22,25,.9)' : 'rgba(255,255,255,.92)', 'text-halo-width': 1.6 } }); };
     if (!map.getLayer('sel-3d')) map.addLayer({ id: 'sel-3d', type: 'fill-extrusion', source: 'sel', paint: { 'fill-extrusion-color': isDark ? '#3fb8b5' : '#0e7c7b', 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.92 } });
+    addSolarLbl();
   };
   // MapLibre 4 fires only 'styledata' after setStyle(); add our layers once the new style is usable
   const ensure = () => { if (map.getStyle() && map.getStyle().layers && !map.getLayer('sel-3d')) { try { addLayers(); } catch (e) { setTimeout(ensure, 200); } } };
@@ -86,6 +95,13 @@ export function createMap(container, { onClick, onCityHover, dark = false, cente
   map.on('movestart', () => onCityHover?.(null));
 
   function empty() { return { type: 'FeatureCollection', features: [] }; }
+  // While neighbours are tinted, the base map's own buildings (the same buildings with other outlines and heights) are
+  // hidden: the extrusions share one depth buffer, so a base building would hide the tinted one inside it. The map then
+  // shows exactly the buildings the shading counts (setSolar draws all of them, the others in a neutral colour).
+  function dimBase() {
+    if (!map.getLayer('b3d')) return;
+    map.setLayoutProperty('b3d', 'visibility', solar?.features?.length ? 'none' : 'visible');
+  }
   return {
     map,
     setSelection(model) {
@@ -94,6 +110,21 @@ export function createMap(container, { onClick, onCityHover, dark = false, cente
       nb = { type: 'FeatureCollection', features: (model.nbLonLat || []).map((r) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring(r)] } })) };
       map.getSource('sel')?.setData(sel);
       map.getSource('nb')?.setData(nb);
+    },
+    // neighbours as extrusions in their own colour: features with properties h (m) and c (CSS colour); null clears
+    setSolar(fc) {
+      solar = fc || empty();
+      map.getSource('solar')?.setData(solar);
+      dimBase();
+    },
+    // one neighbour in the highlight colour (feature with properties id and h), null clears. While the neighbours are
+    // tinted it is recoloured in their own layer (a second extrusion on the same walls would flicker), else drawn alone.
+    setSolarHighlight(f) {
+      const hl = isDark ? '#f2b33d' : '#e07b00', id = f?.properties?.id;
+      const inSolar = id != null && solar?.features?.some((x) => x.properties?.id === id);
+      if (map.getLayer('solar-3d')) map.setPaintProperty('solar-3d', 'fill-extrusion-color', inSolar ? ['case', ['==', ['get', 'id'], id], hl, ['get', 'c']] : ['get', 'c']);
+      solarHl = f && !inSolar ? { type: 'FeatureCollection', features: [f] } : empty();
+      map.getSource('solar-hl')?.setData(solarHl);
     },
     // Mapillary cameras: a numbered dot per photo and a 14 m ray along its heading (for a 360° photo: toward the building); null clears
     setPhotos(views) {
